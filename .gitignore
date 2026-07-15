@@ -1,1 +1,4 @@
+# 真實名冊與產出帳密含學生個資,不要進 git;只保留範例 roster.csv
+*.csv
+!roster.csv
 credentials_*.csv
