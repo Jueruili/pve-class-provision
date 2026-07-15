@@ -51,7 +51,7 @@ command -v pvesh >/dev/null || die "找不到 pvesh —— 這支要在 PVE 主�
 # 讀名冊
 declare -A SEEN_TEAM
 sids=()
-while IFS=, read -r sid _name team _; do
+while IFS=, read -r sid _name team _ || [[ -n "$sid" ]]; do   # || ... 保證吃到「無換行結尾」的最後一行
   sid="$(trim "${sid//$'\r'/}")"; team="$(trim "${team//$'\r'/}")"
   sid="${sid#$'\xef\xbb\xbf'}"
   [[ -z "$sid" || "$sid" == \#* ]] && continue

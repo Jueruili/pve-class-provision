@@ -92,7 +92,7 @@ pveam list "$STORAGE_TEMPLATE" 2>/dev/null | grep -q . || warn "'$STORAGE_TEMPLA
 # ── 讀名冊 ──
 declare -A SEEN_TEAM
 sids=(); names=(); teams=()
-while IFS=, read -r sid name team _; do
+while IFS=, read -r sid name team _ || [[ -n "$sid" ]]; do   # || ... 保證吃到「無換行結尾」的最後一行
   sid="$(trim "${sid//$'\r'/}")"; name="$(trim "${name//$'\r'/}")"; team="$(trim "${team//$'\r'/}")"
   sid="${sid#$'\xef\xbb\xbf'}"                       # 去掉可能的 UTF-8 BOM
   [[ -z "$sid" || "$sid" == \#* ]] && continue
