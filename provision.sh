@@ -24,7 +24,7 @@ REALM="pve"                 # 學生帳號 realm(@pve,只存在 PVE、不碰主�
 STORAGE_TEMPLATE="local"    # 放 CT 範本的 storage
 STORAGE_DISK="local-lvm"    # 放 CT/VM 磁碟的 storage
 SDN_ZONE="localnetwork"     # /sdn/zones/<這個>,vmbr0 所在的 zone
-DEFAULT_PASSWORD="0000000"  # 初始密碼(學生首次登入請自己改)
+DEFAULT_PASSWORD="00000000"  # 初始密碼,學生首次登入請自己改(PVE 密碼最低 8 碼,故用 8 個零)
 ALL_GROUP="all_students"    # 共用資源(storage/SDN)掛這個大 group
 POOL_PREFIX="proj_"         # pool 名 = proj_<組別>
 GROUP_PREFIX="grp_"         # 組 group 名 = grp_<組別>
