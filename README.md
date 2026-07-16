@@ -224,9 +224,9 @@ systemctl restart ssh          # Ubuntu 上服務名叫 ssh,不是 sshd
 ```
 ⚠️ 代價:全網段任何人都能對你的 root 跑密碼暴力破解——實驗完建議改回 `prohibit-password` 再重啟一次。
 
-## 5. 日常注意
+## 5. 注意
 
-### 快照(Snapshot)——你的後悔藥
+### 快照(Snapshot)
 
 - **拍**:點容器 → **Snapshot** → Take Snapshot → 取名(限英數與連字號)
 - **滾**:選快照 → **Rollback**。照片之後的所有變更會被丟棄、不可反悔;容器會停機回滾
@@ -235,7 +235,7 @@ systemctl restart ssh          # Ubuntu 上服務名叫 ssh,不是 sshd
 
 ### 其他
 
-- 玩壞到懶得救:關機 → More → Remove → 重建(你有完整生殺權,砍掉重練不用找助教)
+- 玩壞掉:關機 → More → Remove → 重建
 
 ---
 
