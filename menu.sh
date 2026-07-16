@@ -20,10 +20,9 @@ DEFAULT_PASSWORD="00000000"     # 學生初始密碼(PVE 下限 8 碼)
 ALL_GROUP="all_students"
 POOL_PREFIX="proj_"
 GROUP_PREFIX="grp_"
-DEFAULT_IP="100.116.74.15"      # 預設連線(家用 pve 的 Tailscale IP)
 # ──────────────────────────────────────────────────────
 
-ROSTER="real.csv"
+ROSTER=""
 BASE=""; TICKET=""; CSRF=""; LAST_BODY=""; TARGET=""; DRY=false
 SIDS=(); NAMES=(); TEAMS=()
 
@@ -182,13 +181,33 @@ do_teardown() {
 }
 
 confirm()      { local a; read -rp "  ${c_yel}⚠${c_rst} 確定要「$1」?打 yes 繼續: " a; [[ "$a" == "yes" ]]; }
-switch_roster() {
-  echo "  目錄下的名冊:"; ls -1 *.csv 2>/dev/null | grep -v '^credentials_' | sed 's/^/    /'
-  local r; read -rp "  名冊檔名 [${ROSTER}]: " r; r="${r:-$ROSTER}"
-  [[ -f "$r" ]] && { ROSTER="$r"; ok "名冊 → $ROSTER"; } || warn "找不到 $r"
+select_roster() {  # 列出資料夾裡的名冊 csv,用數字選
+  local files=() f i choice
+  while IFS= read -r f; do files+=("$f"); done < <(ls -1 *.csv 2>/dev/null | grep -v '^credentials_')
+  if [[ ${#files[@]} -eq 0 ]]; then
+    warn "這個資料夾沒有名冊 csv(credentials_*.csv 不算)"
+    while true; do
+      read -rp "  手動輸入名冊路徑: " ROSTER; ROSTER="$(trim "$ROSTER")"
+      [[ -f "$ROSTER" ]] && break || warn "找不到 $ROSTER"
+    done
+    ok "名冊 → $ROSTER"; return
+  fi
+  echo "  這個資料夾的名冊:"
+  for i in "${!files[@]}"; do printf "    %d) %s\n" "$((i+1))" "${files[$i]}"; done
+  while true; do
+    read -rp "  選哪個名冊(輸入編號): " choice
+    if [[ "$choice" =~ ^[0-9]+$ ]] && (( choice>=1 && choice<=${#files[@]} )); then
+      ROSTER="${files[$((choice-1))]}"; ok "名冊 → $ROSTER"; break
+    fi
+    warn "請輸入 1~${#files[@]}"
+  done
 }
-connect() {
-  local ip; read -rp "  PVE IP [${DEFAULT_IP}]: " ip; ip="${ip:-$DEFAULT_IP}"
+connect() {  # 問 IP(不給預設,不可空白)+ 密碼
+  local ip
+  while true; do
+    read -rp "  PVE IP: " ip; ip="$(trim "$ip")"
+    [[ -n "$ip" ]] && break || warn "IP 不可空白"
+  done
   api_login "$ip" || return 1
   TARGET="root@$ip"; ok "已連上 $TARGET"
 }
@@ -196,7 +215,10 @@ connect() {
 # ── 主程式 ──
 command -v curl >/dev/null || die "需要 curl"
 echo "${c_cyn}=== PVE 班級環境管理(REST API)===${c_rst}"
+echo "① 先連線 PVE"
 connect || exit 1
+echo "② 選擇名冊"
+select_roster
 while true; do
   echo
   echo "──────────────────────────────────────────────"
@@ -212,7 +234,7 @@ while true; do
     2) confirm "正式建置(建立/修改帳號與權限)" && { DRY=false; do_provision; } ;;
     3) do_verify ;;
     4) confirm "清除環境(刪帳號 / 空 pool / group)" && { DRY=false; do_teardown; } ;;
-    5) switch_roster ;;
+    5) select_roster ;;
     6) connect ;;
     0) echo "掰掰 👋"; exit 0 ;;
     *) warn "無效選擇" ;;
