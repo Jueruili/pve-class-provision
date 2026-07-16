@@ -95,19 +95,6 @@ DEFAULT_PASSWORD="00000000" # 學生初始密碼(PVE 下限 8 碼)
 4. **清除會毀資料**:`4`(強制)/`7` 會**銷毀學生機器**,期末清場前記得先 Backup(vzdump)要留的。
 5. **帳密 CSV 含個資**:`credentials_*.csv` 已被 `.gitignore` 擋下,別外流、別 commit。
 
-## 另一種用法:直接在 PVE 主機上跑
-
-`provision.sh` / `teardown.sh` 是等價的 on-host 版(用 `pveum`,scp 到主機上跑):
-
-```bash
-scp provision.sh teardown.sh class.csv root@<pve-ip>:/root/
-ssh root@<pve-ip>
-./provision.sh --roster class.csv --dry-run   # 先預覽
-./provision.sh --roster class.csv             # 建置
-```
-
-> 差異:主機版 `teardown.sh` 只刪空的 pool(安全);「強制銷毀機器 + 完全重置」的功能在 **menu.sh**。**一般建議用 menu.sh。**
-
 ## 授權
 
 MIT(或自訂)。
