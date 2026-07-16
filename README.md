@@ -86,24 +86,6 @@ UTF-8、第一列標題、逗號分隔;**欄位內不可有逗號**,**組別只�
 
 ---
 
-## 權限模型(每位學生拿到什麼)
-
-- **每組一個 pool**(`proj_<組別>`)+ **一個 group**(`grp_<組別>`)→ 組間隔離、組內共享
-- **一個大 group `all_students`** 掛共用資源 ACL,只設一次
-- 每位學生 = `學號@pve` 帳號,五條 ACL:
-
-| ACL | 作用 |
-|---|---|
-| pool + `PVEVMAdmin` | 在自己 pool 內建立 / 刪除 / 設定 / 開關機 / Console / 快照 |
-| pool + `PVEPoolUser` | **看得見** pool(精靈的 Resource Pool 下拉靠它) |
-| `/storage/<範本區>` + `PVEDatastoreUser` | 看得到並使用 CT 範本 |
-| `/storage/<磁碟區>` + `PVEDatastoreUser` | 容器磁碟有地方放 |
-| `/sdn/zones/<zone>` + `PVESDNUser` | 網卡能接 `vmbr0` |
-
-**碰不到**:別組機器、主機 shell、儲存 / 網路架構、權限系統。
-
----
-
 ## 換一台 PVE / 調參數
 
 打開 `menu.sh`(或 `menu.ps1`)頂部的變數區,兩支要一致:
@@ -143,17 +125,23 @@ DEFAULT_PASSWORD="00000000" # 學生初始密碼(PVE 下限 8 碼)
 
 ![下載 ubuntu-24.04-standard](docs/img/02-download-ubuntu2404.png)
 
-## 五條 ACL(Access Control List)在做什麼
+---
 
-工具會自動幫每位學生設好這五條(下方截圖是手動設定的樣子,幫助理解):
+## 權限模型(每位學生拿到什麼)
+
+- **每組一個 pool**(`proj_<組別>`)+ **一個 group**(`grp_<組別>`)→ 組間隔離、組內共享
+- **一個大 group `all_students`** 掛共用資源 ACL,只設一次
+- 每位學生 = `學號@pve` 帳號,五條 ACL:
 
 | ACL | 作用 |
 |---|---|
 | pool + `PVEVMAdmin` | 在自己 pool 內建立 / 刪除 / 設定 / 開關機 / Console / 快照 |
 | pool + `PVEPoolUser` | **看得見** pool(精靈的 Resource Pool 下拉靠它) |
-| `/storage/local` + `PVEDatastoreUser` | 看得到並使用 CT 範本 |
-| `/storage/local-lvm` + `PVEDatastoreUser` | 容器磁碟有地方放 |
-| `/sdn/zones/localnetwork` + `PVESDNUser` | 網卡能接 `vmbr0` |
+| `/storage/<範本區>` + `PVEDatastoreUser` | 看得到並使用 CT 範本 |
+| `/storage/<磁碟區>` + `PVEDatastoreUser` | 容器磁碟有地方放 |
+| `/sdn/zones/<zone>` + `PVESDNUser` | 網卡能接 `vmbr0` |
+
+**碰不到**:別組機器、主機 shell、儲存 / 網路架構、權限系統。
 
 ![ACL 設定 1](docs/img/03-acl-1.png)
 ![ACL 設定 2](docs/img/04-acl-2.png)
