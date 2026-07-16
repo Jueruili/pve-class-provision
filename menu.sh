@@ -159,27 +159,41 @@ do_verify() {
 
 require_jq() { command -v jq >/dev/null || { warn "此功能需要 jq(解析機器清單);Mac 裝法:brew install jq"; return 1; }; }
 
-purge_pool_machines() {  # 停止並銷毀 pool 內所有 CT/VM($1=poolid)
+purge_pool_machines() {  # 停止並銷毀 pool 內所有 CT/VM($1=poolid)。stop/destroy 都是 async,要等它完成
   require_jq || return 1
-  local node type vmid base st tries
+  local node type vmid base tries
   api_get "/pools/$1" | jq -r '.data.members[]? | "\(.node) \(.type) \(.vmid)"' 2>/dev/null \
   | while read -r node type vmid; do
       [[ -z "$vmid" ]] && continue
       base="/nodes/$node/$type/$vmid"
-      log "  停止 $type $vmid ..."
-      api_write POST "$base/status/stop" >/dev/null
-      tries=0
-      while [[ $tries -lt 30 ]]; do
-        st=$(api_get "$base/status/current" | jq -r '.data.status' 2>/dev/null)
-        [[ "$st" == "stopped" ]] && break
-        sleep 2; tries=$((tries+1))
-      done
+      # 開機中才停,並等它真的 stopped
+      if [[ "$(api_get "$base/status/current" | jq -r '.data.status' 2>/dev/null)" == "running" ]]; then
+        log "  停止 $type $vmid ..."
+        api_write POST "$base/status/stop" >/dev/null
+        tries=0
+        while [[ $tries -lt 30 ]]; do
+          [[ "$(api_get "$base/status/current" | jq -r '.data.status' 2>/dev/null)" == "stopped" ]] && break
+          sleep 2; tries=$((tries+1))
+        done
+      fi
+      # 銷毀是 async task → 等 guest 真的消失,pool 才會變空
       if api_write DELETE "$base?purge=1&destroy-unreferenced-disks=1" >/dev/null; then
+        tries=0
+        while [[ $tries -lt 60 ]]; do
+          api_exists "$base/status/current" || break   # 非 200 = 已不存在
+          sleep 2; tries=$((tries+1))
+        done
         log "  ✔ 銷毀 $type $vmid"
       else
         warn "  銷毀 $type $vmid 失敗:$(err_msg)"
       fi
     done
+}
+
+delete_pool() {  # 刪 pool,失敗等一下重試一次(對付 async 殘留)
+  api_write DELETE "/pools/$1" >/dev/null && { log "刪 pool $1"; return; }
+  sleep 3
+  api_write DELETE "/pools/$1" >/dev/null && log "刪 pool $1(重試成功)" || warn "刪 pool $1 失敗:$(err_msg)"
 }
 
 do_teardown() {
@@ -201,7 +215,7 @@ do_teardown() {
       if $purge; then log "pool $pool 內有 $m 台機器 → 強制銷毀"; purge_pool_machines "$pool"
       else warn "pool $pool 內有 $m 台機器 → 跳過(要清請用強制清空)"; continue; fi
     fi
-    api_write DELETE "/pools/$pool" >/dev/null && log "刪 pool $pool" || warn "刪 pool $pool 失敗:$(err_msg)"
+    delete_pool "$pool"
   done < <(uniq_teams)
   while read -r t; do [[ -z "$t" ]] && continue
     local grp="${GROUP_PREFIX}$t"
@@ -218,7 +232,7 @@ do_reset() {  # 完全重置:不管名冊,清掉這台上所有 proj_*/grp_*/all
   for p in $(api_get /pools | jq -r '.data[]?.poolid' 2>/dev/null | grep "^${POOL_PREFIX}"); do
     m=$(api_get "/pools/$p" | grep -o '"vmid"' | wc -l | tr -d ' ')
     [[ "$m" -gt 0 ]] && { log "pool $p 有 $m 台機器 → 銷毀"; purge_pool_machines "$p"; }
-    api_write DELETE "/pools/$p" >/dev/null && log "刪 pool $p" || warn "刪 pool $p 失敗:$(err_msg)"
+    delete_pool "$p"
   done
   for u in $(api_get /access/users | jq -r '.data[]?.userid' 2>/dev/null | grep "@${REALM}\$"); do
     api_write DELETE "/access/users/$u" >/dev/null && log "刪 $u"
