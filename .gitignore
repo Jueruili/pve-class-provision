@@ -2,3 +2,6 @@
 *.csv
 !roster.csv
 credentials_*.csv
+
+# macOS
+.DS_Store
