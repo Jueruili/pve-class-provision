@@ -157,27 +157,76 @@ do_verify() {
   done < <(uniq_teams)
 }
 
+require_jq() { command -v jq >/dev/null || { warn "此功能需要 jq(解析機器清單);Mac 裝法:brew install jq"; return 1; }; }
+
+purge_pool_machines() {  # 停止並銷毀 pool 內所有 CT/VM($1=poolid)
+  require_jq || return 1
+  local node type vmid base st tries
+  api_get "/pools/$1" | jq -r '.data.members[]? | "\(.node) \(.type) \(.vmid)"' 2>/dev/null \
+  | while read -r node type vmid; do
+      [[ -z "$vmid" ]] && continue
+      base="/nodes/$node/$type/$vmid"
+      log "  停止 $type $vmid ..."
+      api_write POST "$base/status/stop" >/dev/null
+      tries=0
+      while [[ $tries -lt 30 ]]; do
+        st=$(api_get "$base/status/current" | jq -r '.data.status' 2>/dev/null)
+        [[ "$st" == "stopped" ]] && break
+        sleep 2; tries=$((tries+1))
+      done
+      if api_write DELETE "$base?purge=1&destroy-unreferenced-disks=1" >/dev/null; then
+        log "  ✔ 銷毀 $type $vmid"
+      else
+        warn "  銷毀 $type $vmid 失敗:$(err_msg)"
+      fi
+    done
+}
+
 do_teardown() {
   read_roster || return
-  echo "── 清除 $TARGET(帳號 + 各組 pool/group + $ALL_GROUP;pool 內有機器的保留)──"
+  local purge=false ans
+  read -rp "  ${c_red}連 pool 內的機器一起銷毀嗎?(學生作業會全毀!)${c_rst}打 yes 強制清空,其他=只清空的 pool: " ans
+  [[ "$ans" == "yes" ]] && { purge=true; require_jq || return; }
+  echo "── 清除 $TARGET(當前名冊的帳號 + pool/group + $ALL_GROUP)$($purge && echo ' + 強制銷毀機器')──"
   local i t
   for i in "${!SIDS[@]}"; do
     local uid="${SIDS[$i]}@$REALM"
-    api_exists "/access/users/$uid" && { api_write DELETE "/access/users/$uid" && log "刪 $uid" || warn "刪 $uid 失敗:$(err_msg)"; } || log "$uid 不存在,略過"
+    api_exists "/access/users/$uid" && { api_write DELETE "/access/users/$uid" >/dev/null && log "刪 $uid" || warn "刪 $uid 失敗:$(err_msg)"; } || log "$uid 不存在,略過"
   done
   while read -r t; do [[ -z "$t" ]] && continue
     local pool="${POOL_PREFIX}$t"
     api_exists "/pools/$pool" || { log "pool $pool 不存在,略過"; continue; }
     local m; m=$(api_get "/pools/$pool" | grep -o '"vmid"' | wc -l | tr -d ' ')
-    [[ "$m" -gt 0 ]] && { warn "pool $pool 內有 $m 台機器 → 跳過(先備份+刪機器)"; continue; }
-    api_write DELETE "/pools/$pool" && log "刪 pool $pool" || warn "刪 pool $pool 失敗:$(err_msg)"
+    if [[ "$m" -gt 0 ]]; then
+      if $purge; then log "pool $pool 內有 $m 台機器 → 強制銷毀"; purge_pool_machines "$pool"
+      else warn "pool $pool 內有 $m 台機器 → 跳過(要清請用強制清空)"; continue; fi
+    fi
+    api_write DELETE "/pools/$pool" >/dev/null && log "刪 pool $pool" || warn "刪 pool $pool 失敗:$(err_msg)"
   done < <(uniq_teams)
   while read -r t; do [[ -z "$t" ]] && continue
     local grp="${GROUP_PREFIX}$t"
-    api_exists "/access/groups/$grp" && { api_write DELETE "/access/groups/$grp" && log "刪 $grp" || warn "刪 $grp 失敗"; }
+    api_exists "/access/groups/$grp" && { api_write DELETE "/access/groups/$grp" >/dev/null && log "刪 $grp" || warn "刪 $grp 失敗"; }
   done < <(uniq_teams)
-  api_exists "/access/groups/$ALL_GROUP" && { api_write DELETE "/access/groups/$ALL_GROUP" && log "刪 $ALL_GROUP" || warn "刪 $ALL_GROUP 失敗"; }
-  ok "清除完成(有機器的 pool 已保留,見上方警告)。"
+  api_exists "/access/groups/$ALL_GROUP" && { api_write DELETE "/access/groups/$ALL_GROUP" >/dev/null && log "刪 $ALL_GROUP" || warn "刪 $ALL_GROUP 失敗"; }
+  ok "清除完成。"
+}
+
+do_reset() {  # 完全重置:不管名冊,清掉這台上所有 proj_*/grp_*/all_students/@pve(含機器)
+  require_jq || return
+  echo "── ${c_red}完全重置${c_rst} $TARGET:所有 ${POOL_PREFIX}* pool(含機器)、@$REALM 帳號、${GROUP_PREFIX}* / $ALL_GROUP group ──"
+  local p u g m
+  for p in $(api_get /pools | jq -r '.data[]?.poolid' 2>/dev/null | grep "^${POOL_PREFIX}"); do
+    m=$(api_get "/pools/$p" | grep -o '"vmid"' | wc -l | tr -d ' ')
+    [[ "$m" -gt 0 ]] && { log "pool $p 有 $m 台機器 → 銷毀"; purge_pool_machines "$p"; }
+    api_write DELETE "/pools/$p" >/dev/null && log "刪 pool $p" || warn "刪 pool $p 失敗:$(err_msg)"
+  done
+  for u in $(api_get /access/users | jq -r '.data[]?.userid' 2>/dev/null | grep "@${REALM}\$"); do
+    api_write DELETE "/access/users/$u" >/dev/null && log "刪 $u"
+  done
+  for g in $(api_get /access/groups | jq -r '.data[]?.groupid' 2>/dev/null | grep -E "^${GROUP_PREFIX}|^${ALL_GROUP}\$"); do
+    api_write DELETE "/access/groups/$g" >/dev/null && log "刪 group $g"
+  done
+  ok "完全重置完成(非 ${POOL_PREFIX} 的自訂 pool 不動)。"
 }
 
 confirm()      { local a; read -rp "  ${c_yel}⚠${c_rst} 確定要「$1」?打 yes 繼續: " a; [[ "$a" == "yes" ]]; }
@@ -225,17 +274,19 @@ while true; do
   echo " 目標:${c_cyn}${TARGET}${c_rst}   名冊:${c_cyn}${ROSTER}${c_rst}($(roster_summary))"
   echo "──────────────────────────────────────────────"
   echo "  1) 預覽建置(dry-run)    2) 正式建置"
-  echo "  3) 驗證現況             4) 清除環境"
+  echo "  3) 驗證現況             4) 清除環境(當前名冊,可選連機器一起清)"
   echo "  5) 切換名冊             6) 切換 PVE"
+  echo "  7) ${c_red}完全重置${c_rst}(清掉這台所有 ${POOL_PREFIX}/${GROUP_PREFIX}/@$REALM,不管名冊)"
   echo "  0) 離開"
   read -rp "選擇: " choice
   case "$choice" in
     1) DRY=true;  do_provision ;;
     2) confirm "正式建置(建立/修改帳號與權限)" && { DRY=false; do_provision; } ;;
     3) do_verify ;;
-    4) confirm "清除環境(刪帳號 / 空 pool / group)" && { DRY=false; do_teardown; } ;;
+    4) confirm "清除環境(當前名冊)" && do_teardown ;;
     5) select_roster ;;
     6) connect ;;
+    7) confirm "完全重置(會刪掉這台所有 ${POOL_PREFIX}/${GROUP_PREFIX}/@$REALM 帳號與其機器!)" && do_reset ;;
     0) echo "掰掰 👋"; exit 0 ;;
     *) warn "無效選擇" ;;
   esac
