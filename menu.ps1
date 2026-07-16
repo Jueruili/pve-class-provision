@@ -52,16 +52,16 @@ function Write-Dry($m) { Write-Host "  [dry] $m" -ForegroundColor Yellow }
 function Get-RHead  { @{ Cookie = "PVEAuthCookie=$script:TICKET" } }
 function Get-WHead  { @{ Cookie = "PVEAuthCookie=$script:TICKET"; CSRFPreventionToken = $script:CSRF } }
 
-function Api-Get($path) {
-    try { return Invoke-RestMethod -Method Get -Uri "$script:BASE$path" -Headers (Get-RHead) @IRMExtra -ErrorAction Stop }
+function Api-Get(${path}) {
+    try { return Invoke-RestMethod -Method Get -Uri "$script:BASE${path}" -Headers (Get-RHead) @IRMExtra -ErrorAction Stop }
     catch { return $null }
 }
-function Api-Exists($path) {
-    try { Invoke-RestMethod -Method Get -Uri "$script:BASE$path" -Headers (Get-RHead) @IRMExtra -ErrorAction Stop | Out-Null; return $true }
+function Api-Exists(${path}) {
+    try { Invoke-RestMethod -Method Get -Uri "$script:BASE${path}" -Headers (Get-RHead) @IRMExtra -ErrorAction Stop | Out-Null; return $true }
     catch { return $false }
 }
-function Api-Write($method, $path, $body) {
-    $p = @{ Method = $method; Uri = "$script:BASE$path"; Headers = (Get-WHead); ErrorAction = 'Stop' }
+function Api-Write($method, ${path}, $body) {
+    $p = @{ Method = $method; Uri = "$script:BASE${path}"; Headers = (Get-WHead); ErrorAction = 'Stop' }
     if ($body -and $body.Count -gt 0) { $p['Body'] = $body }
     try { Invoke-RestMethod @p @IRMExtra | Out-Null; $script:LAST_ERR = ""; return $true }
     catch { $script:LAST_ERR = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }; return $false }
@@ -78,10 +78,10 @@ function Ensure-Group($g) {
     if ($script:DRY) { Write-Dry "建 group $g"; return }
     if (Api-Write Post "/access/groups" @{ groupid = $g }) { Log "建 group $g" } else { Write-Warn "建 group $g 失敗:$script:LAST_ERR" }
 }
-function Ensure-Acl($path, $group, $roles) {
-    if ($script:DRY) { Write-Dry "ACL $path <- group $group ($roles)"; return }
-    if (Api-Write Put "/access/acl" @{ path = $path; groups = $group; roles = $roles; propagate = 1 }) { Log "ACL $path <- $group" }
-    else { Write-Warn "ACL 失敗 $path:$script:LAST_ERR" }
+function Ensure-Acl(${path}, $group, $roles) {
+    if ($script:DRY) { Write-Dry "ACL ${path} <- group $group ($roles)"; return }
+    if (Api-Write Put "/access/acl" @{ path = ${path}; groups = $group; roles = $roles; propagate = 1 }) { Log "ACL ${path} <- $group" }
+    else { Write-Warn "ACL 失敗 ${path}:$script:LAST_ERR" }
 }
 function Ensure-User($uid, $name) {
     if (Api-Exists "/access/users/$uid") {
